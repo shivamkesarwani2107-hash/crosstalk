@@ -77,6 +77,7 @@ export async function markConversationRead(req, res, next) {
       { conversation: conversationId, sender: { $ne: req.user._id }, readBy: { $ne: req.user._id } },
       { $addToSet: { readBy: req.user._id } }
     );
+    req.app.get("io")?.to(`conversation:${conversationId}`).emit("messages:read", { conversationId, userId: String(req.user._id) });
     return res.json({ success: true, updated: result.modifiedCount });
   } catch (error) { next(error); }
 }
