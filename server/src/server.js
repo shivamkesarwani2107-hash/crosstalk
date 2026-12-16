@@ -1,13 +1,17 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
-import { createServer } from "node:http";
-import { Server } from "socket.io";
-import app from "./app.js";
-import connectDB from "./config/db.js";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(currentDir, "../.env") });
+
+// Load environment variables before importing modules that read them.
+const [{ default: app }, { default: connectDB }] = await Promise.all([
+  import("./app.js"),
+  import("./config/db.js")
+]);
+const { createServer } = await import("node:http");
+const { Server } = await import("socket.io");
 
 const httpServer = createServer(app);
 const origins = (process.env.CLIENT_ORIGIN || "http://localhost:3000").split(",").map((x) => x.trim());
