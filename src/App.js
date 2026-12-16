@@ -28,19 +28,20 @@ function Auth({ onLogin }) {
 
 function Workspace({ user, onLogout }) {
   const [conversations,setConversations]=useState([]),[active,setActive]=useState(null),[messages,setMessages]=useState([]),[search,setSearch]=useState(""),[results,setResults]=useState([]),[draft,setDraft]=useState(""),[typing,setTyping]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[mobile,setMobile]=useState(false);
-  const socketRef=useRef(null), bottomRef=useRef(null), typingTimer=useRef(null);
+  const socketRef=useRef(null), bottomRef=useRef(null), typingTimer=useRef(null), activeIdRef=useRef(null);
+  activeIdRef.current=active?._id;
   const myId=String(user.id||user._id), other=useMemo(()=>active?.participants?.find(p=>String(p._id)!==myId),[active,myId]);
   const refresh=useCallback(async()=>{try{const d=await api("/conversations");setConversations(d.conversations||[]);}catch(e){setError(e.message);}},[]);
   useEffect(()=>{refresh();},[refresh]);
   useEffect(()=>{
     const socket=io(API_URL,{withCredentials:true});socketRef.current=socket;
     socket.on("message:new",m=>{setMessages(old=>old.some(x=>x._id===m._id)?old:[...old,m]);setConversations(old=>old.map(c=>String(c._id)===String(m.conversation)?{...c,lastMessage:m,lastActivityAt:m.createdAt}:c).sort((a,b)=>new Date(b.lastActivityAt)-new Date(a.lastActivityAt)));});
-    socket.on("typing:update",e=>{if(String(e.conversationId)===String(active?._id))setTyping(Boolean(e.isTyping));});
+    socket.on("typing:update",e=>{if(String(e.conversationId)===String(activeIdRef.current))setTyping(Boolean(e.isTyping));});
     socket.on("messages:read",e=>{setMessages(old=>old.map(m=>String(m.conversation)===String(e.conversationId)?{...m,readBy:[...new Set([...(m.readBy||[]),e.userId])]}:m));});
     socket.on("presence:update",e=>setConversations(old=>old.map(c=>({...c,participants:c.participants.map(p=>String(p._id)===String(e.userId)?{...p,isOnline:e.isOnline,lastSeen:e.lastSeen}:p)}))));
     socket.on("connect_error",e=>setError(e.message||"Live connection unavailable."));
     return()=>{socket.disconnect();socketRef.current=null;};
-  },[active?._id]);
+  },[]);
   useEffect(()=>{
     if(!active?._id){setMessages([]);return;}
     let cancelled=false;setBusy(true);setError("");
