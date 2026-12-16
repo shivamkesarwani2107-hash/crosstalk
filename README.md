@@ -1,70 +1,126 @@
-# Getting Started with Create React App
+# CrossTalk
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+CrossTalk is a real-time one-to-one messaging application built with React, Express, MongoDB and Socket.IO.
 
-## Available Scripts
+## Stack
 
-In the project directory, you can run:
+- Frontend: React (Create React App), CSS, Fetch API
+- Backend: Node.js, Express 5, Mongoose
+- Database: MongoDB
+- Authentication: JWT in an HTTP-only cookie + bcrypt password hashing
+- Real-time: Socket.IO (authenticated connections, private conversation rooms, typing and presence)
 
-### `npm start`
+## Project structure
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+```
+src/                 React application
+server/
+  src/config/        MongoDB connection
+  src/controllers/  Authentication, user search and chat controllers
+  src/middleware/   HTTP authentication
+  src/models/       User, Conversation and Message schemas
+  src/routes/       REST API routes
+  src/socket/       Authenticated Socket.IO events
+```
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## Requirements
 
-### `npm test`
+- Node.js 20 or later
+- MongoDB local instance or MongoDB Atlas database
+- npm
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Setup
 
-### `npm run build`
+### 1. Install frontend dependencies
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+From the repository root:
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+```bash
+npm install
+```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+This installs the React app and Socket.IO browser client and refreshes the root package lockfile.
 
-### `npm run eject`
+### 2. Configure the backend
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+```bash
+cd server
+npm install
+```
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+Copy `.env.example` to `.env` and set real values:
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+```env
+PORT=5000
+NODE_ENV=development
+MONGODB_URI=mongodb://127.0.0.1:27017/crosstalk
+JWT_SECRET=replace-with-a-long-random-secret
+JWT_EXPIRES_IN=7d
+CLIENT_ORIGIN=http://localhost:3000
+```
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+Never commit `.env`, database credentials or production secrets.
 
-## Learn More
+Start the API in one terminal:
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+```bash
+npm run dev
+```
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+### 3. Start the frontend
 
-### Code Splitting
+From the repository root, in another terminal:
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+```bash
+npm start
+```
 
-### Analyzing the Bundle Size
+Open http://localhost:3000. The frontend uses `http://localhost:5000` by default. Set `REACT_APP_API_URL` in a root `.env` file if the API is hosted elsewhere.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+## REST API
 
-### Making a Progressive Web App
+All endpoints are prefixed with `/api`. Authenticated routes use the HTTP-only `token` cookie.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+| Method | Endpoint | Purpose | Auth |
+|---|---|---|---|
+| GET | `/health` | API health check | No |
+| POST | `/auth/signup` | Create account | No |
+| POST | `/auth/login` | Sign in | No |
+| GET | `/auth/me` | Current session | Yes |
+| POST | `/auth/logout` | End session | Yes |
+| GET | `/users/search?q=...` | Search people | Yes |
+| GET | `/conversations` | List current user's conversations | Yes |
+| POST | `/conversations/:userId` | Create or get a direct conversation | Yes |
+| GET | `/conversations/:conversationId/messages` | Load message history | Yes |
+| PATCH | `/conversations/:conversationId/read` | Mark incoming messages read | Yes |
 
-### Advanced Configuration
+## Socket.IO events
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+The socket connection authenticates with the same HTTP-only session cookie.
 
-### Deployment
+Client → server:
+- `conversation:join` — join a conversation only after server-side membership validation
+- `message:send` — validate and persist a text message, then broadcast it
+- `typing:start` / `typing:stop` — update typing state
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
+Server → client:
+- `message:new` — a persisted message
+- `typing:update` — typing state
+- `presence:update` — online/offline state
 
-### `npm run build` fails to minify
+Messages are stored in MongoDB; Socket.IO is the real-time transport, not the message database.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+## Current scope
+
+Implemented: account signup/login/logout, session lookup, user search, direct conversations, paginated message history, read marking, authenticated Socket.IO connections, persisted text messages, typing events and basic online presence.
+
+Not yet implemented: group chats, media/file uploads, message editing/deletion, robust delivered/read receipts, push notifications, end-to-end encryption, production deployment and multi-instance Socket.IO scaling. Do not treat the current app as end-to-end encrypted.
+
+## Production checklist
+
+- Use HTTPS and secure cookie settings.
+- Set exact frontend origins in `CLIENT_ORIGIN`.
+- Use a strong private `JWT_SECRET` and managed MongoDB credentials.
+- Add request rate limits, abuse controls and schema validation.
+- Configure a persistent Socket.IO adapter before running multiple server instances.
+- Add automated API, authorization and browser tests before public launch.
