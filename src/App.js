@@ -35,7 +35,13 @@ function Workspace({ user, onLogout }) {
   useEffect(()=>{refresh();},[refresh]);
   useEffect(()=>{
     const socket=io(API_URL,{withCredentials:true});socketRef.current=socket;
-    socket.on("message:new",m=>{setMessages(old=>old.some(x=>x._id===m._id)?old:[...old,m]);setConversations(old=>old.map(c=>String(c._id)===String(m.conversation)?{...c,lastMessage:m,lastActivityAt:m.createdAt}:c).sort((a,b)=>new Date(b.lastActivityAt)-new Date(a.lastActivityAt)));});
+    socket.on("connect",()=>{const conversationId=activeIdRef.current;if(conversationId)socket.emit("conversation:join",{conversationId},()=>{});});
+    socket.on("message:new",m=>{
+      if(String(m.conversation)===String(activeIdRef.current)){
+        setMessages(old=>old.some(x=>x._id===m._id)?old:[...old,m]);
+      }
+      setConversations(old=>old.map(c=>String(c._id)===String(m.conversation)?{...c,lastMessage:m,lastActivityAt:m.createdAt}:c).sort((a,b)=>new Date(b.lastActivityAt)-new Date(a.lastActivityAt)));
+    });
     socket.on("typing:update",e=>{if(String(e.conversationId)===String(activeIdRef.current))setTyping(Boolean(e.isTyping));});
     socket.on("messages:read",e=>{setMessages(old=>old.map(m=>String(m.conversation)===String(e.conversationId)?{...m,readBy:[...new Set([...(m.readBy||[]),e.userId])]}:m));});
     socket.on("presence:update",e=>setConversations(old=>old.map(c=>({...c,participants:c.participants.map(p=>String(p._id)===String(e.userId)?{...p,isOnline:e.isOnline,lastSeen:e.lastSeen}:p)}))));
@@ -46,7 +52,7 @@ function Workspace({ user, onLogout }) {
     if(!active?._id){setMessages([]);return;}
     let cancelled=false;setBusy(true);setError("");
     api(`/conversations/${active._id}/messages?limit=50`).then(d=>{if(!cancelled)setMessages(d.messages||[]);}).catch(e=>{if(!cancelled)setError(e.message);}).finally(()=>{if(!cancelled)setBusy(false);});
-    socketRef.current?.emit("conversation:join",{conversationId:active._id},()=>{});
+    if(socketRef.current?.connected)socketRef.current.emit("conversation:join",{conversationId:active._id},()=>{});
     api(`/conversations/${active._id}/read`,{method:"PATCH"}).catch(()=>{});
     return()=>{cancelled=true;};
   },[active?._id]);
