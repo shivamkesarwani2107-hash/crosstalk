@@ -26,6 +26,7 @@ const io = new Server(httpServer, {
   cors: { origin: origins, credentials: true, methods: ["GET", "POST"] }
 });
 setupSocket(io);
+app.set("io", io);
 
 const PORT = Number(process.env.PORT) || 5000;
 
