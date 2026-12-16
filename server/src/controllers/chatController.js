@@ -4,6 +4,7 @@ import Message from "../models/Message.js";
 import User from "../models/User.js";
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+const directKey = (first, second) => [String(first), String(second)].sort().join(":");
 
 export async function listConversations(req, res, next) {
   try {
@@ -25,19 +26,19 @@ export async function createOrGetConversation(req, res, next) {
     const otherUser = await User.findById(otherUserId).select("_id");
     if (!otherUser) return res.status(404).json({ success: false, message: "User not found." });
 
-    let conversation = await Conversation.findOne({
-      participants: { $all: [req.user._id, otherUser._id], $size: 2 }
-    });
+    const key = directKey(req.user._id, otherUser._id);
+    let conversation = await Conversation.findOne({ directKey: key });
     let created = false;
     if (!conversation) {
       try {
-        conversation = await Conversation.create({ participants: [req.user._id, otherUser._id] });
+        conversation = await Conversation.create({
+          participants: [req.user._id, otherUser._id],
+          directKey: key
+        });
         created = true;
       } catch (error) {
         if (error.code !== 11000) throw error;
-        conversation = await Conversation.findOne({
-          participants: { $all: [req.user._id, otherUser._id], $size: 2 }
-        });
+        conversation = await Conversation.findOne({ directKey: key });
       }
     }
     await conversation.populate("participants", "_id name email avatar bio isOnline lastSeen");
