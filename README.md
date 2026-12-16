@@ -1,126 +1,93 @@
-# CrossTalk
+# CrossTalk — React client
 
-CrossTalk is a real-time one-to-one messaging application built with React, Express, MongoDB and Socket.IO.
+CrossTalk is a one-to-one real-time messaging web application. The React frontend lives in this repository; the Node/Express API is maintained separately in [crosstalk-backend](https://github.com/shivamkesarwani2107-hash/crosstalk-backend).
 
 ## Stack
 
-- Frontend: React (Create React App), CSS, Fetch API
-- Backend: Node.js, Express 5, Mongoose
+- Frontend: React, CSS, Fetch API, Socket.IO Client
+- Backend: Node.js, Express, Mongoose, Socket.IO
 - Database: MongoDB
-- Authentication: JWT in an HTTP-only cookie + bcrypt password hashing
-- Real-time: Socket.IO (authenticated connections, private conversation rooms, typing and presence)
+- Authentication: bcrypt password hashing and JWT in an HTTP-only cookie
 
-## Project structure
+## Local setup
 
-```
-src/                 React application
-server/
-  src/config/        MongoDB connection
-  src/controllers/  Authentication, user search and chat controllers
-  src/middleware/   HTTP authentication
-  src/models/       User, Conversation and Message schemas
-  src/routes/       REST API routes
-  src/socket/       Authenticated Socket.IO events
-```
+### 1. Frontend
 
-## Requirements
-
-- Node.js 20 or later
-- MongoDB local instance or MongoDB Atlas database
-- npm
-
-## Setup
-
-### 1. Install frontend dependencies
-
-From the repository root:
+From this repository root:
 
 ```bash
 npm install
 ```
 
-This installs the React app and Socket.IO browser client and refreshes the root package lockfile.
-
-### 2. Configure the backend
-
-```bash
-cd server
-npm install
-```
-
-Copy `.env.example` to `.env` and set real values:
+Copy `.env.example` to `.env` (PowerShell: `Copy-Item .env.example .env`) and set:
 
 ```env
-PORT=5000
-NODE_ENV=development
-MONGODB_URI=mongodb://127.0.0.1:27017/crosstalk
-JWT_SECRET=replace-with-a-long-random-secret
-JWT_EXPIRES_IN=7d
-CLIENT_ORIGIN=http://localhost:3000
+REACT_APP_API_URL=http://localhost:5000
 ```
 
-Never commit `.env`, database credentials or production secrets.
-
-Start the API in one terminal:
-
-```bash
-npm run dev
-```
-
-### 3. Start the frontend
-
-From the repository root, in another terminal:
+Start the frontend:
 
 ```bash
 npm start
 ```
 
-Open http://localhost:3000. The frontend uses `http://localhost:5000` by default. Set `REACT_APP_API_URL` in a root `.env` file if the API is hosted elsewhere.
+Open http://localhost:3000.
 
-## REST API
+### 2. Backend
 
-All endpoints are prefixed with `/api`. Authenticated routes use the HTTP-only `token` cookie.
+Clone the API repository in a separate folder:
 
-| Method | Endpoint | Purpose | Auth |
-|---|---|---|---|
-| GET | `/health` | API health check | No |
-| POST | `/auth/signup` | Create account | No |
-| POST | `/auth/login` | Sign in | No |
-| GET | `/auth/me` | Current session | Yes |
-| POST | `/auth/logout` | End session | Yes |
-| GET | `/users/search?q=...` | Search people | Yes |
-| GET | `/conversations` | List current user's conversations | Yes |
-| POST | `/conversations/:userId` | Create or get a direct conversation | Yes |
-| GET | `/conversations/:conversationId/messages` | Load message history | Yes |
-| PATCH | `/conversations/:conversationId/read` | Mark incoming messages read | Yes |
+```bash
+git clone https://github.com/shivamkesarwani2107-hash/crosstalk-backend.git
+cd crosstalk-backend
+npm install
+```
 
-## Socket.IO events
+Copy `.env.example` to `.env` and set your MongoDB connection string and a strong private JWT secret:
 
-The socket connection authenticates with the same HTTP-only session cookie.
+```env
+PORT=5000
+NODE_ENV=development
+MONGODB_URI=mongodb://127.0.0.1:27017/crosstalk
+JWT_SECRET=replace_with_a_long_random_secret
+JWT_EXPIRES_IN=7d
+CLIENT_ORIGIN=http://localhost:3000
+```
 
-Client → server:
-- `conversation:join` — join a conversation only after server-side membership validation
-- `message:send` — validate and persist a text message, then broadcast it
-- `typing:start` / `typing:stop` — update typing state
+Start the API:
 
-Server → client:
-- `message:new` — a persisted message
-- `typing:update` — typing state
-- `presence:update` — online/offline state
+```bash
+npm run dev
+```
 
-Messages are stored in MongoDB; Socket.IO is the real-time transport, not the message database.
+Health check: http://localhost:5000/api/health
 
-## Current scope
+Never commit `.env` files or share database credentials/JWT secrets.
 
-Implemented: account signup/login/logout, session lookup, user search, direct conversations, paginated message history, read marking, authenticated Socket.IO connections, persisted text messages, typing events and basic online presence.
+## How the application works
 
-Not yet implemented: group chats, media/file uploads, message editing/deletion, robust delivered/read receipts, push notifications, end-to-end encryption, production deployment and multi-instance Socket.IO scaling. Do not treat the current app as end-to-end encrypted.
+1. React sends HTTP requests through `src/api.js` with `credentials: "include"`.
+2. Express handles signup/login and creates an HTTP-only JWT cookie.
+3. Private REST routes run `requireAuth`, verify the JWT, and load the current user from MongoDB.
+4. Controllers use Mongoose models to read/write users, conversations and messages.
+5. Socket.IO authenticates the same cookie, validates conversation membership, and joins private conversation rooms.
+6. A sent text message is saved to MongoDB first. The server then broadcasts the persisted message to the conversation room.
+7. The frontend updates the open conversation and conversation preview from Socket.IO events.
 
-## Production checklist
+## Current feature scope
 
-- Use HTTPS and secure cookie settings.
-- Set exact frontend origins in `CLIENT_ORIGIN`.
-- Use a strong private `JWT_SECRET` and managed MongoDB credentials.
-- Add request rate limits, abuse controls and schema validation.
-- Configure a persistent Socket.IO adapter before running multiple server instances.
-- Add automated API, authorization and browser tests before public launch.
+Implemented: account signup/login/logout, session restore, user search, direct one-to-one conversations, message history, read marking, real-time text messages, typing indicators and basic online presence.
+
+Not implemented: group chats, media/file uploads, message editing/deletion, push notifications, end-to-end encryption, durable delivery guarantees, production deployment and horizontal Socket.IO scaling. The current app is not end-to-end encrypted.
+
+## Useful interview explanation
+
+- REST is used for operations that need a request/response lifecycle: authentication, user search, conversation creation and message history.
+- MongoDB is the source of truth; messages are persisted as documents linked to a conversation and sender.
+- Socket.IO provides low-latency real-time delivery, not permanent storage.
+- JWT is stored in an HTTP-only cookie so frontend JavaScript cannot read it directly.
+- Every private route and socket room join checks the authenticated user's identity/membership.
+
+## Before production
+
+Use HTTPS and secure cookie configuration, strict production CORS origins, integration/browser tests, monitoring, database backups, abuse controls and a shared Socket.IO adapter before running multiple server instances.
