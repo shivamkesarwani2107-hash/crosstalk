@@ -1,70 +1,93 @@
-# Getting Started with Create React App
+# CrossTalk — React client
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+CrossTalk is a one-to-one real-time messaging web application. The React frontend lives in this repository; the Node/Express API is maintained separately in [crosstalk-backend](https://github.com/shivamkesarwani2107-hash/crosstalk-backend).
 
-## Available Scripts
+## Stack
 
-In the project directory, you can run:
+- Frontend: React, CSS, Fetch API, Socket.IO Client
+- Backend: Node.js, Express, Mongoose, Socket.IO
+- Database: MongoDB
+- Authentication: bcrypt password hashing and JWT in an HTTP-only cookie
 
-### `npm start`
+## Local setup
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+### 1. Frontend
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+From this repository root:
 
-### `npm test`
+```bash
+npm install
+```
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+Copy `.env.example` to `.env` (PowerShell: `Copy-Item .env.example .env`) and set:
 
-### `npm run build`
+```env
+REACT_APP_API_URL=http://localhost:5000
+```
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Start the frontend:
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+```bash
+npm start
+```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+Open http://localhost:3000.
 
-### `npm run eject`
+### 2. Backend
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+Clone the API repository in a separate folder:
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+```bash
+git clone https://github.com/shivamkesarwani2107-hash/crosstalk-backend.git
+cd crosstalk-backend
+npm install
+```
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+Copy `.env.example` to `.env` and set your MongoDB connection string and a strong private JWT secret:
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+```env
+PORT=5000
+NODE_ENV=development
+MONGODB_URI=mongodb://127.0.0.1:27017/crosstalk
+JWT_SECRET=replace_with_a_long_random_secret
+JWT_EXPIRES_IN=7d
+CLIENT_ORIGIN=http://localhost:3000
+```
 
-## Learn More
+Start the API:
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+```bash
+npm run dev
+```
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+Health check: http://localhost:5000/api/health
 
-### Code Splitting
+Never commit `.env` files or share database credentials/JWT secrets.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+## How the application works
 
-### Analyzing the Bundle Size
+1. React sends HTTP requests through `src/api.js` with `credentials: "include"`.
+2. Express handles signup/login and creates an HTTP-only JWT cookie.
+3. Private REST routes run `requireAuth`, verify the JWT, and load the current user from MongoDB.
+4. Controllers use Mongoose models to read/write users, conversations and messages.
+5. Socket.IO authenticates the same cookie, validates conversation membership, and joins private conversation rooms.
+6. A sent text message is saved to MongoDB first. The server then broadcasts the persisted message to the conversation room.
+7. The frontend updates the open conversation and conversation preview from Socket.IO events.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+## Current feature scope
 
-### Making a Progressive Web App
+Implemented: account signup/login/logout, session restore, user search, direct one-to-one conversations, message history, read marking, real-time text messages, typing indicators and basic online presence.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+Not implemented: group chats, media/file uploads, message editing/deletion, push notifications, end-to-end encryption, durable delivery guarantees, production deployment and horizontal Socket.IO scaling. The current app is not end-to-end encrypted.
 
-### Advanced Configuration
+## Useful interview explanation
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+- REST is used for operations that need a request/response lifecycle: authentication, user search, conversation creation and message history.
+- MongoDB is the source of truth; messages are persisted as documents linked to a conversation and sender.
+- Socket.IO provides low-latency real-time delivery, not permanent storage.
+- JWT is stored in an HTTP-only cookie so frontend JavaScript cannot read it directly.
+- Every private route and socket room join checks the authenticated user's identity/membership.
 
-### Deployment
+## Before production
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+Use HTTPS and secure cookie configuration, strict production CORS origins, integration/browser tests, monitoring, database backups, abuse controls and a shared Socket.IO adapter before running multiple server instances.
